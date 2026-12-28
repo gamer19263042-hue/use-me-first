@@ -100,8 +100,10 @@
     dietFilter: data.settings.dietDefault || 'Any',
     onlyMyKitchen: false,
     onlyHaveIngredients: false,
+    onlyReadyRecipes: false,
     // Scanner state
     scanMode: 'photo', // photo | catalog
+    scanStep: 'capture', // capture | review
     cameraActive: false,
     cameraStream: null,
     cameraError: '',
@@ -314,10 +316,11 @@
     ui.capturedPhotoUrl = dataUrl;
     ui.capturedDataBase64 = dataUrl.split(',')[1];
     stopCamera();
+    ui.scanStep = 'review';
     ui.visionStatus = data.settings.visionApiUrl
-      ? 'Photo captured. Ready to analyze with your AI endpoint.'
-      : 'Photo captured. Tap items you see below to add to your fridge.';
-    render(true);
+      ? 'Photo captured. Tap Auto-Detect or confirm items below.'
+      : 'Select only the foods actually in your fridge below.';
+    render(false);
   }
 
   async function runVisionBackend() {
@@ -575,6 +578,9 @@
       ['soon', `1–3d (${c.soon})`], ['fresh', `Fresh (${c.fresh})`], ['frozen', `Frozen (${c.frozen})`]
     ].map(([k, l]) => `<button data-filter="${k}" type="button" class="filter-pill ${ui.filter === k ? 'active' : ''}">${l}</button>`).join('');
 
+    const freshCount = data.items.filter((i) => i.frozen || i.daysLeft >= 3).length;
+    const healthScore = data.items.length ? Math.round((freshCount / data.items.length) * 100) : 100;
+
     return `
       <div class="screen">
         <div class="screen-header">
@@ -583,6 +589,7 @@
             <p class="screen-sub">${formatToday()} · ${data.items.length} tracked</p>
           </div>
           <div class="header-pills">
+            ${data.items.length ? `<button id="clear-fridge-btn" type="button" class="btn-compact" style="color:var(--danger);">Clear</button>` : ''}
             <button id="log-leftovers-btn" type="button" class="btn-compact">Leftovers</button>
             <button id="open-add-btn" type="button" class="btn-primary" style="padding:6px 12px;font-size:12px;">+ Add</button>
           </div>
@@ -591,7 +598,7 @@
         <section class="summary-card">
           <div class="summary-row" style="align-items:flex-start;">
             <div>
-              <div class="summary-label">${tomorrow.length ? `${tomorrow.length} expiring within 24h` : 'Nothing expiring today'}</div>
+              <div class="summary-label">${tomorrow.length ? `${tomorrow.length} expiring within 24h` : 'Nothing expiring today'} · Freshness ${healthScore}%</div>
               <div class="summary-metric">${money(atRisk)} <span>at risk in 48h</span></div>
             </div>
             <button id="hero-rescue-btn" type="button" class="btn-white">Find meal</button>
@@ -654,6 +661,19 @@
     }).join('');
   }
 
+  function renderSelectedStripHtml() {
+    if (!ui.pickedFoodIds.length) return '';
+    return `
+      <div class="selected-strip" id="selected-strip">
+        ${ui.pickedFoodIds.map((id) => {
+          const f = FOOD_MAP[id];
+          if (!f) return '';
+          return `<button type="button" data-unpick-chip="${id}" class="selected-chip">${esc(f.name)} <span aria-hidden="true">×</span></button>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
   function renderScan() {
     const selCount = ui.pickedFoodIds.length;
     const catPills = CATEGORIES.map((cat) =>
@@ -662,32 +682,58 @@
 
     const inIframe = (() => { try { return window.self !== window.top; } catch { return true; } })();
 
+    // STEP 1: Dedicated full-screen Photo Capture / Upload screen
+    if (ui.scanStep !== 'review') {
+      return `
+        <div class="scan-wrap">
+          <div id="camera-dropzone" class="camera-stage" style="flex:1;aspect-ratio:auto;min-height:240px;">
+            ${ui.cameraActive
+              ? `<video id="live-camera-video" playsinline autoplay muted></video>`
+              : `<div class="camera-placeholder">
+                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <div style="font-size:15px;font-weight:700;color:#fff;">Add your real fridge photo</div>
+                  <div style="font-size:12px;color:#a1a1aa;max-width:280px;line-height:1.45;">
+                    ${ui.cameraError ? esc(ui.cameraError) : inIframe ? 'Preview panes often block camera/file pickers. Open the live GitHub Pages link in Chrome/Edge for full camera & upload access.' : 'Take a photo, upload from gallery, drag & drop an image here, or press Ctrl+V to paste.'}
+                  </div>
+                </div>`}
+          </div>
+
+          <div class="${ui.cameraActive ? 'camera-actions' : 'camera-actions-3'}" style="padding-bottom:10px;">
+            ${ui.cameraActive
+              ? `<button id="capture-frame-btn" type="button" class="cam-btn primary">Capture Photo</button>
+                 <button id="stop-camera-btn" type="button" class="cam-btn">Cancel</button>`
+              : `<label for="take-photo-input" class="cam-btn primary">Take Photo</label>
+                 <label for="upload-photo-input" class="cam-btn">Upload Photo</label>
+                 <button id="start-camera-btn" type="button" class="cam-btn">Live Cam</button>`}
+          </div>
+
+          <div style="padding:0 16px 16px;">
+            <button id="skip-to-picker-btn" type="button" class="cam-btn full-w" style="background:rgba(255,255,255,0.06);">
+              Skip photo &amp; pick foods from ${FOODS.length}-item list
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // STEP 2: Full-screen scrollable Review & Confirm Foods screen
     return `
       <div class="scan-wrap">
-        <div id="camera-dropzone" class="camera-stage">
-          ${ui.cameraActive
-            ? `<video id="live-camera-video" playsinline autoplay muted></video>`
-            : ui.capturedPhotoUrl
-            ? `<img src="${ui.capturedPhotoUrl}" alt="Captured fridge photo" />`
-            : `<div class="camera-placeholder">
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                <div style="font-size:13px;font-weight:600;color:#fff;">Drag, paste (Ctrl+V), upload, or snap a fridge photo</div>
-                <div style="font-size:11.5px;color:#a1a1aa;max-width:270px;">${ui.cameraError ? esc(ui.cameraError) : inIframe ? 'Embedded preview panes often block camera/file dialogs. For full camera & upload access, open the downloaded HTML file directly in Chrome/Edge.' : 'Drop an image here, click Upload Photo, or use Live Cam.'}</div>
-              </div>`}
+        <div class="scan-review-bar">
+          ${ui.capturedPhotoUrl
+            ? `<img src="${ui.capturedPhotoUrl}" alt="Your fridge photo" class="scan-review-thumb" />`
+            : `<div class="scan-review-thumb" style="display:flex;align-items:center;justify-content:center;font-size:11px;color:#a1a1aa;">No photo</div>`}
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:700;color:#fff;">Confirm foods in your fridge</div>
+            <div style="font-size:11px;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${ui.visionStatus ? esc(ui.visionStatus) : 'Nothing is added until you select it.'}
+            </div>
+          </div>
+          <button id="retake-photo-btn" type="button" class="cam-btn" style="flex:0;padding:7px 10px;">Retake</button>
         </div>
 
-        <div class="${ui.cameraActive ? 'camera-actions' : 'camera-actions-3'}">
-          ${ui.cameraActive
-            ? `<button id="capture-frame-btn" type="button" class="cam-btn primary">Capture Photo</button>
-               <button id="stop-camera-btn" type="button" class="cam-btn">Cancel</button>`
-            : `<label for="take-photo-input" class="cam-btn primary">Take Photo</label>
-               <label for="upload-photo-input" class="cam-btn">Upload Photo</label>
-               <button id="start-camera-btn" type="button" class="cam-btn">Live Cam</button>`}
-        </div>
-
-        ${ui.visionStatus ? `<div style="padding:0 16px 4px;font-size:11.5px;color:#e4e4e7;">${esc(ui.visionStatus)}</div>` : ''}
         ${ui.capturedDataBase64 && data.settings.visionApiUrl ? `
-          <div style="padding:0 16px 4px;">
+          <div style="padding:8px 14px;background:var(--dark-bg);border-bottom:1px solid rgba(255,255,255,0.1);">
             <button id="run-vision-btn" type="button" class="btn-primary full-w" ${ui.visionBusy ? 'disabled' : ''}>${ui.visionBusy ? 'Analyzing photo...' : 'Auto-Detect Items with AI Endpoint'}</button>
           </div>
         ` : ''}
@@ -695,11 +741,12 @@
         <div class="scan-picker">
           <div class="scan-picker-head">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <strong style="font-size:13px;">What's in your fridge? (${selCount} selected)</strong>
+              <strong id="scan-selected-count" style="font-size:13px;">${selCount} selected · Tap foods you actually have</strong>
               <button id="scan-manual-add-btn" type="button" style="font-size:12px;font-weight:600;color:var(--brand);">+ Custom</button>
             </div>
+            <div id="selected-strip-wrap">${renderSelectedStripHtml()}</div>
             <div class="quick-match-row">
-              <input id="quick-paste-input" type="text" placeholder="Quick list: eggs, chicken, spinach, cheddar" class="search-input" style="padding-left:10px;font-size:12px;" />
+              <input id="quick-paste-input" type="text" placeholder="Type list: eggs, chicken, spinach, cheddar" class="search-input" style="padding-left:10px;font-size:12px;" />
               <button id="quick-match-btn" type="button" class="btn-dark" style="padding:8px 10px;font-size:11.5px;white-space:nowrap;">Match</button>
             </div>
             <div class="search-wrap">
@@ -711,7 +758,7 @@
           <div id="scan-picker-list" class="scan-picker-list">${renderPickerListHtml()}</div>
           <div class="scan-picker-foot">
             <button id="add-picked-btn" type="button" class="btn-primary full-w" ${selCount === 0 ? 'disabled' : ''}>
-              Add ${selCount} Food${selCount === 1 ? '' : 's'} &amp; Build My Recipes
+              Save ${selCount} Food${selCount === 1 ? '' : 's'} &amp; See My Recipes
             </button>
           </div>
         </div>
@@ -719,7 +766,7 @@
     `;
   }
 
-  // ---------- Recipes Screen (50 Real Recipes!) ----------
+  // ---------- Recipes Screen (50 Real Recipes — 100% Exact Fridge Matching!) ----------
   function getRankedRecipes() {
     const q = ui.recipeSearch.trim().toLowerCase();
     return RECIPES.map((recipe) => ({
@@ -733,15 +780,16 @@
       if (ui.dietFilter !== 'Any' && !recipe.diet.includes(ui.dietFilter)) return false;
       if (ui.onlyMyKitchen && !fitsGear) return false;
       if (ui.onlyHaveIngredients && match.matched.length === 0) return false;
+      if (ui.onlyReadyRecipes && match.missingIds.length > 0) return false;
       if (q) {
         const hay = `${recipe.title} ${recipe.category} ${recipe.ingredients.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     }).sort((a, b) =>
-      b.match.urgentCount - a.match.urgentCount ||
       b.match.pct - a.match.pct ||
-      b.match.matched.length - a.match.matched.length
+      b.match.urgentCount - a.match.urgentCount ||
+      a.match.missingIds.length - b.match.missingIds.length
     );
   }
 
@@ -756,23 +804,27 @@
     ).join('');
 
     const cards = !list.length
-      ? `<div class="empty-box"><div style="font-weight:600;">No recipes match these filters</div><div style="font-size:12px;color:#71717a;">Clear filters or add more items in Fridge / Scan.</div><button id="show-all-recipes-btn" type="button" class="btn-primary" style="margin-top:6px;">Reset filters</button></div>`
+      ? `<div class="empty-box"><div style="font-weight:600;">No recipes match these filters</div><div style="font-size:12px;color:#71717a;">Try turning off "100% ready" or add more foods from your fridge.</div><button id="show-all-recipes-btn" type="button" class="btn-primary" style="margin-top:6px;">Reset filters</button></div>`
       : list.map(({ recipe, match, fitsGear, missingGear, allergyHits }, idx) => {
-          const isHero = idx === 0 && match.urgentCount > 0;
+          const isHero = idx === 0 && match.matched.length > 0;
           const totalMin = recipe.prepMin + recipe.cookMin;
+          const haveNames = match.matched.map((m) => m.name);
+          const missNames = match.missingIds.map((id) => FOOD_MAP[id] ? FOOD_MAP[id].name : id);
           return `
             <article role="button" tabindex="0" data-open-recipe="${recipe.id}" class="recipe-card ${isHero ? 'hero' : ''}">
               ${recipe.img ? `<div class="recipe-photo"><img src="${recipe.img}" alt="${esc(recipe.title)}" loading="lazy" /></div>` : ''}
               <div class="recipe-body">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
                   <h3 class="recipe-title">${esc(recipe.title)}</h3>
-                  <span class="badge ${match.pct >= 60 ? 'badge-fresh' : 'badge-neutral'}">${match.pct}% match</span>
+                  <span class="badge ${match.pct === 100 ? 'badge-fresh' : match.pct >= 50 ? 'badge-warn' : 'badge-neutral'}">${match.pct === 100 ? '100% Ready' : `${match.pct}% match`}</span>
                 </div>
                 <div class="recipe-meta-line">${recipe.category} · ${totalMin} min · ${recipe.difficulty} · Serves ${recipe.servings}</div>
                 ${allergyHits.length ? `<div class="allergy-banner">Contains flagged allergen: ${esc(allergyHits.join(', '))}</div>` : ''}
+                ${haveNames.length ? `<div class="recipe-diff-line"><strong>In fridge:</strong> ${esc(haveNames.join(', '))}</div>` : ''}
+                ${missNames.length ? `<div class="recipe-diff-line" style="color:#71717a;"><strong>Missing:</strong> ${esc(missNames.join(', '))}</div>` : `<div class="recipe-diff-line" style="color:var(--brand);font-weight:600;">You have every tracked ingredient!</div>`}
                 <div class="chip-wrap">
-                  ${isHero ? `<span class="badge badge-danger">Uses urgent items</span>` : ''}
-                  ${match.matched.length ? `<span class="badge badge-fresh">Have ${match.matched.length}/${recipe.fridgeIds.length} · ${money(match.savedValue)}</span>` : `<span class="badge badge-neutral">0 fridge items matched</span>`}
+                  ${match.urgentCount > 0 ? `<span class="badge badge-danger">Saves ${match.urgentCount} expiring</span>` : ''}
+                  ${match.matched.length ? `<span class="badge badge-fresh">${match.matched.length}/${recipe.fridgeIds.length} · ${money(match.savedValue)}</span>` : ''}
                   ${!fitsGear ? `<span class="badge badge-warn">Needs ${missingGear.join(', ')}</span>` : ''}
                 </div>
               </div>
@@ -793,8 +845,8 @@
         ${pick ? `
           <div class="pick-bar">
             <div style="min-width:0;">
-              <div style="font-size:10.5px;font-weight:600;color:rgba(255,255,255,0.68);text-transform:uppercase;letter-spacing:0.04em;">Top suggestion</div>
-              <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pick.recipe.title)}</div>
+              <div style="font-size:10.5px;font-weight:600;color:rgba(255,255,255,0.68);text-transform:uppercase;letter-spacing:0.04em;">Best match</div>
+              <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pick.recipe.title)} (${pick.match.pct}%)</div>
             </div>
             <div style="display:flex;gap:6px;flex-shrink:0;">
               <button id="roulette-spin-btn" type="button" style="padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.14);color:#fff;font-size:12px;font-weight:600;">Next</button>
@@ -811,8 +863,9 @@
         <div class="pill-strip">${catPills}</div>
         <div class="pill-strip">
           ${dietPills}
-          <button id="toggle-gear-only" type="button" class="filter-pill ${ui.onlyMyKitchen ? 'brand' : ''}">My gear only</button>
+          <button id="toggle-ready-only" type="button" class="filter-pill ${ui.onlyReadyRecipes ? 'brand' : ''}">100% ready</button>
           <button id="toggle-have-only" type="button" class="filter-pill ${ui.onlyHaveIngredients ? 'brand' : ''}">Matches fridge</button>
+          <button id="toggle-gear-only" type="button" class="filter-pill ${ui.onlyMyKitchen ? 'brand' : ''}">My gear only</button>
         </div>
 
         <div class="list-stack" style="gap:12px;">${cards}</div>
@@ -1311,6 +1364,30 @@
     document.querySelectorAll('[data-toss-item]').forEach((el) => { el.onclick = (e) => { e.stopPropagation(); tossItem(el.dataset.tossItem); }; });
   }
 
+  function syncPickerHeader() {
+    const selCount = ui.pickedFoodIds.length;
+    const countEl = $('#scan-selected-count');
+    if (countEl) countEl.textContent = `${selCount} selected · Tap foods you actually have`;
+    const stripWrap = $('#selected-strip-wrap');
+    if (stripWrap) {
+      stripWrap.innerHTML = renderSelectedStripHtml();
+      stripWrap.querySelectorAll('[data-unpick-chip]').forEach((chip) => {
+        chip.onclick = () => {
+          const id = chip.dataset.unpickChip;
+          ui.pickedFoodIds = ui.pickedFoodIds.filter((x) => x !== id);
+          const list = $('#scan-picker-list');
+          if (list) { list.innerHTML = renderPickerListHtml(); bindPickerRows(); }
+          syncPickerHeader();
+        };
+      });
+    }
+    const addBtn = $('#add-picked-btn');
+    if (addBtn) {
+      addBtn.disabled = selCount === 0;
+      addBtn.textContent = `Save ${selCount} Food${selCount === 1 ? '' : 's'} & See My Recipes`;
+    }
+  }
+
   function bindPickerRows() {
     document.querySelectorAll('[data-toggle-pick]').forEach((el) => {
       el.onclick = () => {
@@ -1321,11 +1398,7 @@
         el.classList.toggle('selected', ui.pickedFoodIds.includes(id));
         const box = el.querySelector('.check-box');
         if (box) box.classList.toggle('on', ui.pickedFoodIds.includes(id));
-        const addBtn = $('#add-picked-btn');
-        if (addBtn) {
-          addBtn.disabled = ui.pickedFoodIds.length === 0;
-          addBtn.textContent = `Add ${ui.pickedFoodIds.length} Food${ui.pickedFoodIds.length === 1 ? '' : 's'} & Build My Recipes`;
-        }
+        syncPickerHeader();
       };
     });
   }
@@ -1371,15 +1444,27 @@
     document.querySelectorAll('.filter-pill[data-filter]').forEach((el) => { el.onclick = () => { ui.filter = el.dataset.filter; render(true); }; });
     bindFridgeItems();
 
+    const clearFridge = $('#clear-fridge-btn');
+    if (clearFridge) clearFridge.onclick = () => {
+      if (!confirm('Remove all items from your fridge so you can start fresh with your real food?')) return;
+      snapshot();
+      data.items = [];
+      save();
+      render(false);
+      showSnack('Fridge cleared — ready for your real foods!', true);
+    };
+
     const add = $('#open-add-btn'); if (add) add.onclick = openAddSheet;
     const left = $('#log-leftovers-btn'); if (left) left.onclick = openLeftoversSheet;
     const hero = $('#hero-rescue-btn'); if (hero) hero.onclick = () => { ui.activeTab = 'meals'; render(false); };
-    const fs = $('#fridge-open-scan-btn'); if (fs) fs.onclick = () => { ui.activeTab = 'scan'; render(false); };
+    const fs = $('#fridge-open-scan-btn'); if (fs) fs.onclick = () => { ui.activeTab = 'scan'; ui.scanStep = 'capture'; render(false); };
 
     // Scanner bindings
     const startCam = $('#start-camera-btn'); if (startCam) startCam.onclick = startLiveCamera;
     const stopCam = $('#stop-camera-btn'); if (stopCam) stopCam.onclick = () => { stopCamera(); render(true); };
     const capBtn = $('#capture-frame-btn'); if (capBtn) capBtn.onclick = captureLiveFrame;
+    const skipBtn = $('#skip-to-picker-btn'); if (skipBtn) skipBtn.onclick = () => { stopCamera(); ui.scanStep = 'review'; render(false); };
+    const retakeBtn = $('#retake-photo-btn'); if (retakeBtn) retakeBtn.onclick = () => { ui.scanStep = 'capture'; ui.visionStatus = ''; render(false); };
     const runVis = $('#run-vision-btn'); if (runVis) runVis.onclick = runVisionBackend;
     const scanMan = $('#scan-manual-add-btn'); if (scanMan) scanMan.onclick = openAddSheet;
 
@@ -1426,6 +1511,7 @@
       };
     });
     bindPickerRows();
+    syncPickerHeader();
 
     const addPicked = $('#add-picked-btn');
     if (addPicked) addPicked.onclick = () => {
@@ -1436,12 +1522,14 @@
         else if (res === 'added') added++;
       });
       ui.pickedFoodIds = [];
+      ui.scanStep = 'capture';
       ui.activeTab = 'meals';
       ui.recipeCategory = 'All';
       ui.onlyHaveIngredients = true;
+      ui.onlyReadyRecipes = false;
       ui.rouletteIdx = 0;
       render(false);
-      showSnack(`Synced (${added} new, ${merged} updated) — showing your recipes!`);
+      showSnack(`Saved (${added} new, ${merged} updated) — showing your matched recipes!`);
     };
 
     // Recipes bindings
@@ -1449,11 +1537,12 @@
     if (recSearch) recSearch.oninput = (e) => { ui.recipeSearch = e.target.value; render(true); const el = $('#recipe-search'); if (el) { el.focus(); const l = el.value.length; el.setSelectionRange(l, l); } };
     document.querySelectorAll('[data-rec-cat]').forEach((el) => { el.onclick = () => { ui.recipeCategory = el.dataset.recCat; ui.rouletteIdx = 0; render(true); }; });
     document.querySelectorAll('[data-diet]').forEach((el) => { el.onclick = () => { ui.dietFilter = el.dataset.diet; ui.rouletteIdx = 0; render(true); }; });
+    const tr = $('#toggle-ready-only'); if (tr) tr.onclick = () => { ui.onlyReadyRecipes = !ui.onlyReadyRecipes; ui.rouletteIdx = 0; render(true); };
     const tg = $('#toggle-gear-only'); if (tg) tg.onclick = () => { ui.onlyMyKitchen = !ui.onlyMyKitchen; ui.rouletteIdx = 0; render(true); };
     const th = $('#toggle-have-only'); if (th) th.onclick = () => { ui.onlyHaveIngredients = !ui.onlyHaveIngredients; ui.rouletteIdx = 0; render(true); };
     const mk = $('#meals-kitchen-btn'); if (mk) mk.onclick = () => openKitchenSheet(false);
     const spin = $('#roulette-spin-btn'); if (spin) spin.onclick = () => { ui.rouletteIdx += 1; render(true); };
-    const showAll = $('#show-all-recipes-btn'); if (showAll) showAll.onclick = () => { ui.recipeCategory = 'All'; ui.dietFilter = 'Any'; ui.onlyMyKitchen = false; ui.onlyHaveIngredients = false; ui.recipeSearch = ''; render(false); };
+    const showAll = $('#show-all-recipes-btn'); if (showAll) showAll.onclick = () => { ui.recipeCategory = 'All'; ui.dietFilter = 'Any'; ui.onlyMyKitchen = false; ui.onlyHaveIngredients = false; ui.onlyReadyRecipes = false; ui.recipeSearch = ''; render(false); };
     document.querySelectorAll('[data-open-recipe]').forEach((el) => {
       el.onclick = () => openRecipeSheet(el.dataset.openRecipe);
       el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRecipeSheet(el.dataset.openRecipe); } };
@@ -1484,9 +1573,10 @@
         ui.capturedPhotoUrl = rawUrl;
         ui.capturedDataBase64 = rawUrl.split(',')[1] || null;
         ui.activeTab = 'scan';
+        ui.scanStep = 'review';
         ui.visionStatus = data.settings.visionApiUrl
           ? 'Photo loaded! Analyzing with AI endpoint...'
-          : 'Photo loaded! Tap items you see or use Quick List to build recipes.';
+          : 'Select only the foods actually in your photo below.';
         render(false);
         if (data.settings.visionApiUrl && ui.capturedDataBase64) runVisionBackend();
       };
@@ -1507,9 +1597,10 @@
           ui.capturedDataBase64 = rawUrl.split(',')[1] || null;
         }
         ui.activeTab = 'scan';
+        ui.scanStep = 'review';
         ui.visionStatus = data.settings.visionApiUrl
           ? 'Photo loaded! Analyzing with AI endpoint...'
-          : 'Photo loaded! Tap items you see or type in Quick List to build real recipes.';
+          : 'Select only the foods actually in your photo below.';
         render(false);
         if (data.settings.visionApiUrl && ui.capturedDataBase64) runVisionBackend();
       };
