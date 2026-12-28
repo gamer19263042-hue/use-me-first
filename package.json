@@ -1,0 +1,19 @@
+{
+  "name": "use-me-first",
+  "version": "1.0.0",
+  "description": "Use Me First — Fridge expiration tracker, AR/receipt scanner, and dinner rescue app (PWA + Capacitor Android ready).",
+  "private": true,
+  "scripts": {
+    "dev": "npx --yes serve public -l 4173",
+    "cap:init": "npx @capacitor/cli add android",
+    "cap:sync": "npx @capacitor/cli sync android",
+    "cap:open": "npx @capacitor/cli open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  }
+}

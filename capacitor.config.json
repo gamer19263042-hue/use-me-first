@@ -1,0 +1,18 @@
+{
+  "appId": "com.usemefirst.app",
+  "appName": "Use Me First",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#FBF9F4"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_icon_config_sample",
+      "iconColor": "#065F46"
+    }
+  }
+}
