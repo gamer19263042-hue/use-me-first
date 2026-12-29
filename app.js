@@ -1066,6 +1066,7 @@
             </div>
           `).join('')}
         </div>
+        <p style="font-size:11.5px;color:#71717a">The match counts fridge foods only, so check the full ingredient list. Allergen labels are automatic, so check packaging too. <a href="./photos.html" target="_blank" rel="noopener">Food photo sources</a></p>
         ${subsHtml(recipe)}
         <div class="info-box brand"><strong>Chef's note:</strong> ${esc(recipe.chefNote)}</div>
         <button data-start-cook="${recipe.id}" type="button" class="btn-primary full-w">Start guided cook mode</button>
@@ -1362,6 +1363,7 @@
   let lastTab = null;
   function render(preserveScroll = false) {
     refresh();
+    data.items.forEach((i) => { if (FOOD_MAP[i.id]) i.img = FOOD_MAP[i.id].img; });
     updateChrome();
     const content = $('#app-content');
     const prevTop = (preserveScroll && lastTab === ui.activeTab) ? content.scrollTop : 0;
@@ -1698,6 +1700,8 @@
       else closeSheet();
     }
   });
+
+  if (window.UMF_PHOTOS_READY) window.UMF_PHOTOS_READY.then(() => { if (!document.activeElement || !document.activeElement.matches('input,textarea,select')) render(true); });
 
   // Laptop shortcuts: keys 1-5 switch screens.
   document.addEventListener('keydown', (e) => {
