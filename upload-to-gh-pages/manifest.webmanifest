@@ -1,0 +1,47 @@
+{
+  "name": "Use Me First — Fridge Expiry & Dinner Rescue",
+  "short_name": "Use Me First",
+  "description": "Track expiring food, scan your fridge or receipts, and cook real rescue meals before groceries go to waste.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF9F4",
+  "theme_color": "#065F46",
+  "lang": "en-CA",
+  "categories": ["food", "lifestyle", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scan Fridge",
+      "short_name": "Scan",
+      "url": "./index.html#scan",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "5 PM Dinner Rescue",
+      "short_name": "Meals",
+      "url": "./index.html#meals",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
