@@ -43,7 +43,7 @@
   }
 
   const DEFAULT_DATA = () => ({
-    onboarded: true,
+    onboarded: false,
     onboardingStep: 0,
     settings: {
       tempUnit: 'C',
@@ -55,21 +55,9 @@
       visionApiUrl: ''
     },
     equipment: ['stovetop', 'oven', 'blender', 'toaster'],
-    items: makeStarterItems(),
-    restock: [
-      { id: 'r-sourdough', name: 'Sourdough Bread', note: 'For toast and melts', checked: false },
-      { id: 'r-lemons', name: 'Lemons', note: 'For sauces and avocado', checked: false }
-    ],
-    history: {
-      savedTotal: 42.50,
-      itemsRescued: 8,
-      streakDays: 5,
-      kgPrevented: 2.3,
-      weeklyBars: [
-        { day: 'M', val: 4.5 }, { day: 'T', val: 6.2 }, { day: 'W', val: 0 },
-        { day: 'T', val: 8.4 }, { day: 'F', val: 5.5 }, { day: 'S', val: 9.9 }, { day: 'S', val: 8.0 }
-      ]
-    }
+    items: [],
+    restock: [],
+    history: { savedTotal: 0, itemsRescued: 0, streakDays: 0, kgPrevented: 0, weeklyBars: [], log: {} }
   });
 
   function loadPersisted() {
@@ -182,7 +170,30 @@
     return `<div class="${sizeCls} ${catClass(item.category)}">${esc(foodInitials(item.name))}</div>`;
   }
 
+  const dayKey = (ago = 0) => { const d = new Date(); d.setDate(d.getDate() - ago); return d.toLocaleDateString('en-CA'); };
+  const isExpired = (i) => !i.frozen && i.daysLeft < 0 && i.labelType !== 'BEST BEFORE';
+
+  // Age the fridge by calendar days and derive the chart and streak from real actions.
+  function refresh() {
+    const today = dayKey();
+    const passed = data.asOf ? Math.max(0, Math.round((new Date(today) - new Date(data.asOf)) / 864e5)) : 0;
+    if (passed) data.items.forEach((i) => { if (!i.frozen) i.daysLeft -= passed; });
+    if (data.asOf !== today) { data.asOf = today; save(); }
+    const log = data.history.log || (data.history.log = {});
+    data.history.weeklyBars = [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: 'SMTWTFS'[new Date(dayKey(n) + 'T12:00').getDay()], val: log[dayKey(n)] || 0 }));
+    let n = dayKey() in log ? 0 : 1, streak = 0;
+    while (dayKey(n) in log) { streak++; n++; }
+    data.history.streakDays = streak;
+  }
+
+  function record(value) {
+    const log = data.history.log || (data.history.log = {});
+    log[dayKey()] = (log[dayKey()] || 0) + value;
+  }
+
   function urgencyMeta(item) {
+    if (isExpired(item)) return { label: 'Past date, discard', cls: 'badge-danger', barColor: '#b91c1c', pct: 100 };
+    if (!item.frozen && item.daysLeft < 0) return { label: 'Past best before', cls: 'badge-warn', barColor: '#b45309', pct: 90 };
     if (item.frozen) return { label: 'Frozen', cls: 'badge-freeze', barColor: '#0369a1', pct: 12 };
     if (item.daysLeft <= 1) return { label: item.daysLeft <= 0 ? 'Use today' : '1 day left', cls: 'badge-danger', barColor: '#b91c1c', pct: 94 };
     if (item.daysLeft <= 3) return { label: `${item.daysLeft} days left`, cls: 'badge-warn', barColor: '#b45309', pct: item.daysLeft === 2 ? 70 : 52 };
@@ -215,7 +226,7 @@
     const matched = [];
     const missingIds = [];
     for (const fid of recipe.fridgeIds) {
-      const found = data.items.find((i) => i.id === fid);
+      const found = data.items.filter((x) => !isExpired(x)).find((i) => i.id === fid);
       if (found) matched.push(found);
       else missingIds.push(fid);
     }
@@ -915,7 +926,7 @@
       <div class="screen">
         <div><h1 class="screen-title">Savings</h1><p class="screen-sub">Tracked locally on your device</p></div>
         <section class="summary-card">
-          <div class="summary-label">Saved this month</div>
+          <div class="summary-label">Saved so far</div>
           <div class="summary-metric" style="font-size:34px;">${money(data.history.savedTotal)}</div>
           <div class="grid-3 summary-divider">
             <div><div style="font-size:17px;font-weight:700;">${data.history.itemsRescued}</div><div style="font-size:11px;color:rgba(255,255,255,0.75);">Items used</div></div>
@@ -993,6 +1004,12 @@
     `, false, preserveScroll);
   }
 
+  function subsHtml(recipe) {
+    const rows = recipe.fridgeIds.filter((f) => window.UMF_SUBS[f] && FOOD_MAP[f])
+      .map((f) => `<div>${esc(FOOD_MAP[f].name)}: ${esc(window.UMF_SUBS[f])}</div>`);
+    return rows.length ? `<div class="info-box"><strong>Substitutions</strong> (check allergens)${rows.join('')}</div>` : '';
+  }
+
   function openRecipeSheet(id) {
     const recipe = RECIPES.find((r) => r.id === id);
     if (!recipe) return;
@@ -1036,6 +1053,7 @@
             </div>
           `).join('')}
         </div>
+        ${subsHtml(recipe)}
         <div class="info-box brand"><strong>Chef's note:</strong> ${esc(recipe.chefNote)}</div>
         <button data-start-cook="${recipe.id}" type="button" class="btn-primary full-w">Start guided cook mode</button>
         ${match.matched.length ? `<button data-cook-now="${recipe.id}" type="button" class="btn-dark full-w">Mark ${match.matched.length} fridge item${match.matched.length === 1 ? '' : 's'} used (+${money(match.savedValue)})</button>` : ''}
@@ -1115,7 +1133,7 @@
       }
     };
     $('#test-notif-btn').onclick = async () => {
-      const u = data.items.filter((i) => !i.frozen && i.daysLeft <= 2).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+      const u = data.items.filter((i) => !i.frozen && i.daysLeft >= 0 && i.daysLeft <= 2).sort((a, b) => a.daysLeft - b.daysLeft)[0];
       const msg = u ? `${u.name} expires ${formatFutureDate(u.daysLeft)} (${u.labelType}).` : 'No urgent items expiring today.';
       if ('Notification' in window) {
         if (Notification.permission === 'default') await Notification.requestPermission();
@@ -1287,13 +1305,14 @@
     data.history.savedTotal += item.value;
     data.history.itemsRescued += 1;
     data.history.kgPrevented += 0.25;
-    data.history.weeklyBars[6].val += item.value;
+    record(item.value);
     save(); render(true); showSnack(`Used ${esc(item.name)} (+${money(item.value)})`, true);
   }
 
   function toggleFreeze(id) {
     const item = data.items.find((i) => i.id === id);
     if (!item) return;
+    if (isExpired(item)) { showSnack('Past its date. Discard it rather than freezing.'); return; }
     snapshot();
     if (item.frozen) { item.frozen = false; item.daysLeft = 2; showSnack(`Moved ${esc(item.name)} to fridge`, true); }
     else { item.frozen = true; item.daysLeft = 90; showSnack(`Froze ${esc(item.name)}`, true); }
@@ -1322,13 +1341,14 @@
     data.history.savedTotal += saved;
     data.history.itemsRescued += match.matched.length;
     data.history.kgPrevented += match.matched.length * 0.25;
-    data.history.weeklyBars[6].val += saved;
+    record(saved);
     save(); render(true); showSnack(`Used ${match.matched.length} items (+${money(saved)})`, true);
   }
 
   // ---------- Main Render ----------
   let lastTab = null;
   function render(preserveScroll = false) {
+    refresh();
     updateChrome();
     const content = $('#app-content');
     const prevTop = (preserveScroll && lastTab === ui.activeTab) ? content.scrollTop : 0;
