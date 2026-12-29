@@ -1097,3 +1097,24 @@ label.cam-btn {
   font-size: 11.5px;
   font-weight: 600;
 }
+
+/* v2.5: use-by week strip */
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:#fff;border:1px solid #e5e2da;border-radius:14px;flex-shrink:0;overflow:hidden}
+.week-day{padding:8px 4px;min-height:84px;display:flex;flex-direction:column;gap:4px;font-size:11px;color:#6b6b66}
+.week-day+.week-day{border-left:1px solid #eeebe4}
+.week-day:first-child{background:#fbf1e6}
+.week-day button{font:600 10.5px/1.25 inherit;font-family:inherit;text-align:left;border:0;border-left:3px solid #1f4a3a;border-radius:3px;background:#eef3f0;color:#18181b;padding:3px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+button:focus-visible,[role=button]:focus-visible{outline:2px solid #1f4a3a;outline-offset:2px}
+
+/* v2.5: laptop layout */
+@media (min-width:900px){
+  .app-shell{max-width:1240px;display:grid;grid-template-columns:200px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .top-bar{grid-column:1/-1}
+  .bottom-nav{grid-column:1;grid-row:2;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;padding:16px 10px;border-top:0;border-right:1px solid #e5e2da}
+  .bottom-nav .nav-btn{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:12px;width:100%;padding:11px 14px;border-radius:10px;font-size:14px}
+  .bottom-nav .nav-btn.active{background:#eaf1ed}
+  #app-content{grid-column:2;grid-row:2;min-height:0}
+  #app-content .screen{width:100%;max-width:980px;margin:0 auto}
+  #app-content :has(>.item-card),#app-content :has(>.recipe-card){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+  #app-content :has(>.recipe-card)>.hero{grid-column:1/-1}
+}

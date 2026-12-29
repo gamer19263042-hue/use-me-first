@@ -573,6 +573,18 @@
     }).join('');
   }
 
+  // The next seven days, with each food placed on the day it should be used.
+  function weekStripHtml() {
+    const live = data.items.filter((i) => !i.frozen && i.daysLeft >= 0 && i.daysLeft < 7);
+    if (!live.length) return '';
+    const days = [0, 1, 2, 3, 4, 5, 6].map((n) => {
+      const d = new Date(); d.setDate(d.getDate() + n);
+      const foods = live.filter((i) => i.daysLeft === n);
+      return `<div class="week-day"><span>${n ? d.toLocaleDateString('en-CA', { weekday: 'short' }) : 'Today'}</span>${foods.slice(0, 3).map((i) => `<button type="button" data-open-item="${esc(i.id)}" title="${esc(i.name)}">${esc(i.name)}</button>`).join('')}${foods.length > 3 ? `<span>+${foods.length - 3} more</span>` : ''}</div>`;
+    }).join('');
+    return `<div class="week" aria-label="Use-by dates for the next seven days">${days}</div>`;
+  }
+
   function renderFridge() {
     const urgent = data.items.filter((i) => !i.frozen && i.daysLeft <= 2);
     const tomorrow = data.items.filter((i) => !i.frozen && i.daysLeft <= 1);
@@ -619,6 +631,7 @@
             <button id="fridge-open-scan-btn" type="button" style="font-size:12px;font-weight:600;color:#fff;text-decoration:underline;">Scan fridge</button>
           </div>
         </section>
+        ${weekStripHtml()}
 
         <div class="search-row">
           <div class="search-wrap">
@@ -1684,6 +1697,13 @@
       if (ui.cook.active) exitCookMode();
       else closeSheet();
     }
+  });
+
+  // Laptop shortcuts: keys 1-5 switch screens.
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,select') || document.querySelector('.overlay:not(.hidden)')) return;
+    const tab = document.querySelectorAll('.nav-btn')[Number(e.key) - 1];
+    if (tab) tab.click();
   });
 
   document.addEventListener('paste', (e) => {
