@@ -1,12 +1,12 @@
-const CACHE_NAME = 'use-me-first-v2.5.0';
+const CACHE_NAME = 'use-me-first-v2.6.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './styles.css?v=2.5',
-  './data/foods.js?v=2.5',
-  './data/recipes.js?v=2.5',
-  './app.js?v=2.5',
+  './styles.css?v=2.6',
+  './data/foods.js?v=2.6',
+  './data/recipes.js?v=2.6',
+  './app.js?v=2.6',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',

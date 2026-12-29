@@ -1118,3 +1118,19 @@ button:focus-visible,[role=button]:focus-visible{outline:2px solid #1f4a3a;outli
   #app-content :has(>.item-card),#app-content :has(>.recipe-card){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
   #app-content :has(>.recipe-card)>.hero{grid-column:1/-1}
 }
+
+/* v2.6: light scanner that matches the rest of the app */
+#app-content .scan-wrap,#app-content .scan-review-bar,#app-content [style*="background:var(--dark-bg)"]{background:var(--bg)!important;color:var(--ink)}
+#app-content .scan-review-bar,#app-content [style*="background:var(--dark-bg)"]{border-color:var(--border)!important}
+#app-content .scan-review-bar [style*="color:#fff"],#app-content .camera-stage [style*="color:#fff"]{color:var(--ink)!important}
+#app-content .camera-stage [style*="color:#a1a1aa"],#app-content .scan-review-bar [style*="color:#a1a1aa"]{color:var(--ink-secondary)!important}
+#app-content .camera-stage{background:#fff;border:2px dashed var(--brand-border)}
+#app-content .camera-stage.dragover{background:var(--brand-soft);border-color:var(--brand)}
+#app-content .camera-placeholder{color:var(--brand)}
+#app-content .cam-btn,#app-content [style*="background:rgba(255,255,255,0.06)"]{background:#fff!important;border:1px solid var(--border);color:var(--ink)!important}
+#app-content .cam-btn.primary{background:var(--brand)!important;border-color:var(--brand);color:#fff!important}
+.bottom-nav .nav-btn.active{color:var(--brand)}
+#app-content .scan-review-thumb{background:var(--surface-alt)!important;border-color:var(--border);color:var(--ink-secondary)!important;text-align:center}
+@media (min-width:900px){
+  #app-content :has(>.pick-row){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+}

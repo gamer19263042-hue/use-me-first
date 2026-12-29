@@ -390,7 +390,7 @@
 
   function updateChrome() {
     const shell = $('#app-shell');
-    shell.classList.toggle('scan-mode', ui.activeTab === 'scan');
+    shell.classList.remove('scan-mode');
 
     const urgentCount = data.items.filter((i) => !i.frozen && i.daysLeft <= 1).length;
     const dot = $('#nav-urgent-dot');
